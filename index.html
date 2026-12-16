@@ -1,0 +1,332 @@
+<!doctype html>
+<!--
+  Ledger — a statement sheet for a freelancer's 2026 books.
+  One sheet of paper on a desk-grey ground. IBM Plex Serif for display and
+  the kept figure; IBM Plex Sans (tabular figures) for words and money.
+  Steel blue is the single accent; brick red is reserved for money out and
+  is always paired with a minus sign or the words "Money out".
+  The monthly chart is a <canvas> drawn by app.js (renderChart).
+
+  Hooks app.js relies on (do not rename):
+  ids — storage-warning, period-label, clear-month, sum-income, sum-expenses,
+  sum-kept, sum-rate, balance-note, chart-frame, monthly-chart, chart-readout,
+  breakdown-lede, breakdown-out, breakdown-in, breakdown-out-total,
+  breakdown-in-total, ledger-lede, ledger-body, ledger-count, ledger-toggle,
+  type-filter, ledger-search, entry-form, entry-category, entry-description,
+  entry-amount, entry-date, description/amount/category/date-error, add-entry,
+  rail-status, status-mark, toast, toast-message, toast-action, live-region,
+  confirm-dialog, ledger-table.
+  Attributes — data-action focus-form/reset/clear, data-nav targets,
+  data-filter + data-count all/income/expense, data-field hooks,
+  radio name="type" income/expense.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Ledger is a local-first money ledger for a freelancer in PLN: income, expenses, and what stayed, kept in this browser.">
+  <meta name="theme-color" content="#DEE4DE">
+  <title>Ledger · 2026 freelance books</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="sheet">
+    <header class="masthead">
+      <div class="masthead__brand">
+        <a class="brand" href="#overview" aria-label="Ledger, back to overview">
+          <span class="brand__name">Ledger</span>
+        </a>
+        <p class="brand__sub">Freelance books for 2026, kept in Polish złoty. Entries stay in this browser — nothing is sent anywhere.</p>
+      </div>
+      <div class="masthead__side">
+        <p class="masthead__status">
+          <span class="status-mark" id="status-mark" aria-hidden="true"></span>
+          <span id="rail-status">Sample ledger, saved locally</span>
+        </p>
+        <button class="btn btn--primary" type="button" data-action="focus-form">Add an Entry</button>
+      </div>
+    </header>
+
+    <nav class="index-bar" aria-label="Sections">
+      <ol class="index-bar__list">
+        <li><a class="index-bar__link" href="#overview" data-nav="overview"><span class="index-bar__num" aria-hidden="true">01</span>Overview</a></li>
+        <li><a class="index-bar__link" href="#monthly" data-nav="monthly"><span class="index-bar__num" aria-hidden="true">02</span>Monthly view</a></li>
+        <li><a class="index-bar__link" href="#breakdown" data-nav="breakdown"><span class="index-bar__num" aria-hidden="true">03</span>Categories</a></li>
+        <li><a class="index-bar__link" href="#ledger" data-nav="ledger"><span class="index-bar__num" aria-hidden="true">04</span>Ledger</a></li>
+        <li><a class="index-bar__link" href="#add-entry" data-nav="add-entry"><span class="index-bar__num" aria-hidden="true">05</span>Add an entry</a></li>
+      </ol>
+    </nav>
+
+    <main class="main" id="main">
+      <noscript>
+        <p class="noscript">Ledger needs JavaScript to calculate totals and keep entries in this browser.</p>
+      </noscript>
+
+      <p class="storage-warning" id="storage-warning" role="alert" hidden>This browser blocked local storage. Entries will disappear when you close this tab.</p>
+
+      <div class="title-block">
+        <h1 id="page-title">2026, kept line by line.</h1>
+        <div class="title-block__side">
+          <p class="title-block__intro">Client invoices in, running costs out, and the amount that stayed. Totals change as you add entries, and everything is saved on this device.</p>
+          <dl class="title-block__facts">
+            <div><dt>Currency</dt><dd>PLN</dd></div>
+            <div><dt>Period</dt><dd>Jan – Dec 2026</dd></div>
+            <div><dt>Storage</dt><dd>This browser only</dd></div>
+          </dl>
+        </div>
+      </div>
+
+      <section class="section" id="overview" aria-labelledby="overview-title">
+        <div class="section__index" aria-hidden="true">
+          <span class="section__num">01</span>
+          <span class="section__index-label">Overview</span>
+        </div>
+        <div class="section__body">
+          <div class="overview__head">
+            <h2 class="section-title" id="overview-title">The Bottom Line</h2>
+            <div class="period">
+              <p class="period__label"><span class="period__prefix">Period</span> <strong id="period-label">Full year 2026</strong></p>
+              <button class="text-btn" type="button" id="clear-month" hidden>Back to full year</button>
+            </div>
+          </div>
+
+          <dl class="balance" id="balance">
+            <div class="balance__cell">
+              <dt>Income</dt>
+              <dd class="balance__value balance__value--income" id="sum-income">0,00 zł</dd>
+            </div>
+            <div class="balance__cell">
+              <dt>Expenses</dt>
+              <dd class="balance__value balance__value--expenses" id="sum-expenses">0,00 zł</dd>
+            </div>
+            <div class="balance__cell balance__cell--kept">
+              <dt>Kept</dt>
+              <dd class="balance__value balance__value--kept" id="sum-kept">0,00 zł</dd>
+            </div>
+            <div class="balance__cell">
+              <dt>Kept rate</dt>
+              <dd class="balance__value" id="sum-rate">—</dd>
+            </div>
+          </dl>
+          <p class="balance__note" id="balance-note" hidden></p>
+        </div>
+      </section>
+
+      <section class="section" id="monthly" aria-labelledby="monthly-title">
+        <div class="section__index" aria-hidden="true">
+          <span class="section__num">02</span>
+          <span class="section__index-label">Monthly</span>
+        </div>
+        <div class="section__body">
+          <div class="section-head">
+            <div class="section-head__copy">
+              <h2 class="section-title" id="monthly-title">Month by Month</h2>
+              <p class="section-lede">Income and expenses for each month, with what stayed drawn as a line. Choose a month to pin it across the page.</p>
+            </div>
+            <div class="chart-legend" id="chart-legend" aria-label="Chart legend">
+              <span class="legend__item"><span class="swatch swatch--in" aria-hidden="true"></span>Income</span>
+              <span class="legend__item"><span class="swatch swatch--out" aria-hidden="true"></span>Expenses</span>
+              <span class="legend__item"><span class="swatch swatch--line" aria-hidden="true"></span>Kept</span>
+            </div>
+          </div>
+          <div class="chart-frame" id="chart-frame" aria-describedby="chart-readout chart-help">
+            <canvas class="chart-canvas" id="monthly-chart" width="920" height="320" role="img" aria-label="Monthly income and expenses for 2026"></canvas>
+            <p class="chart__readout" id="chart-readout" aria-live="polite">Select a month to read its figures.</p>
+          </div>
+          <p class="chart-help" id="chart-help">Keyboard: arrow keys read a month, Enter pins it, and Escape returns to the full year.</p>
+        </div>
+      </section>
+
+      <section class="section" id="breakdown" aria-labelledby="breakdown-title">
+        <div class="section__index" aria-hidden="true">
+          <span class="section__num">03</span>
+          <span class="section__index-label">Categories</span>
+        </div>
+        <div class="section__body">
+          <div class="section-head">
+            <div class="section-head__copy">
+              <h2 class="section-title" id="breakdown-title">Income and Expenses by Category</h2>
+              <p class="section-lede" id="breakdown-lede">Costs first, then where the income came from. Each bar is a share of its own side.</p>
+            </div>
+          </div>
+          <div class="breakdown__grid">
+            <div class="breakdown__col">
+              <div class="breakdown__head">
+                <h2>Money Out</h2>
+                <p class="breakdown__total" id="breakdown-out-total">0,00 zł</p>
+              </div>
+              <table class="break-table">
+                <caption class="sr-only" id="breakdown-out-caption">Expenses by category</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Category</th>
+                    <th scope="col" class="num">Amount</th>
+                    <th scope="col">Share</th>
+                  </tr>
+                </thead>
+                <tbody id="breakdown-out"></tbody>
+              </table>
+            </div>
+            <div class="breakdown__col">
+              <div class="breakdown__head">
+                <h2>Money In</h2>
+                <p class="breakdown__total" id="breakdown-in-total">0,00 zł</p>
+              </div>
+              <table class="break-table">
+                <caption class="sr-only" id="breakdown-in-caption">Income by category</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Category</th>
+                    <th scope="col" class="num">Amount</th>
+                    <th scope="col">Share</th>
+                  </tr>
+                </thead>
+                <tbody id="breakdown-in"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="ledger" aria-labelledby="ledger-title">
+        <div class="section__index" aria-hidden="true">
+          <span class="section__num">04</span>
+          <span class="section__index-label">Ledger</span>
+        </div>
+        <div class="section__body">
+          <div class="section-head">
+            <div class="section-head__copy">
+              <h2 class="section-title" id="ledger-title">Ledger Entries</h2>
+              <p class="section-lede" id="ledger-lede">Every line in the 2026 books, newest first.</p>
+            </div>
+          </div>
+
+          <div class="ledger__layout">
+            <div class="ledger__main">
+              <div class="toolbar">
+                <div class="segmented" id="type-filter" role="group" aria-label="Filter entries by type">
+                  <button type="button" data-filter="all" aria-pressed="true">All entries <span class="seg__count" data-count="all">0</span></button>
+                  <button type="button" data-filter="income" aria-pressed="false">Money in <span class="seg__count" data-count="income">0</span></button>
+                  <button type="button" data-filter="expense" aria-pressed="false">Money out <span class="seg__count" data-count="expense">0</span></button>
+                </div>
+                <div class="search">
+                  <label for="ledger-search">Search entries</label>
+                  <input id="ledger-search" name="search" type="search" placeholder="Description or category…" autocomplete="off" aria-controls="ledger-table">
+                </div>
+              </div>
+
+              <div class="table-wrap" id="table-wrap" tabindex="-1">
+                <table class="ledger-table" id="ledger-table" aria-describedby="ledger-count">
+                  <thead>
+                    <tr>
+                      <th scope="col" class="col-date">Date</th>
+                      <th scope="col" class="col-desc">Description</th>
+                      <th scope="col" class="col-cat">Category</th>
+                      <th scope="col" class="col-amount">Amount</th>
+                      <th scope="col" class="col-action"><span class="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="ledger-body"></tbody>
+                </table>
+              </div>
+
+              <div class="table-foot" id="table-foot">
+                <p id="ledger-count" aria-live="polite"></p>
+                <button class="text-btn" id="ledger-toggle" type="button" aria-expanded="false" aria-controls="ledger-table" hidden></button>
+              </div>
+            </div>
+
+            <div class="entry-slip" id="add-entry" aria-labelledby="entry-title">
+              <h3 class="entry-title" id="entry-title">Add an Entry</h3>
+              <p class="entry-intro">Amounts are in PLN. The entry lands in the month of its date.</p>
+
+              <form class="entry-form" id="entry-form" novalidate>
+                <fieldset class="type-switch">
+                  <legend>Type</legend>
+                  <div class="type-options">
+                    <label><input type="radio" name="type" value="income" checked><span>Money in</span></label>
+                    <label><input type="radio" name="type" value="expense"><span>Money out</span></label>
+                  </div>
+                </fieldset>
+
+                <div class="field" data-field="description">
+                  <label for="entry-description">Description</label>
+                  <input id="entry-description" name="description" type="text" maxlength="80" placeholder="Landing page for Klar Studio" autocomplete="off" spellcheck="false" aria-describedby="description-error">
+                  <p class="field-error" id="description-error" role="alert" hidden></p>
+                </div>
+
+                <div class="field" data-field="amount">
+                  <label for="entry-amount">Amount <span class="label-note">PLN</span></label>
+                  <div class="amount-wrap">
+                    <input id="entry-amount" name="amount" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-describedby="amount-hint amount-error">
+                    <span class="amount-currency" aria-hidden="true">zł</span>
+                  </div>
+                  <p class="field-hint" id="amount-hint">Use a comma or a dot for grosze, for example 1&nbsp;200,50.</p>
+                  <p class="field-error" id="amount-error" role="alert" hidden></p>
+                </div>
+
+                <div class="field-row">
+                  <div class="field" data-field="category">
+                    <label for="entry-category">Category</label>
+                    <div class="select-wrap">
+                      <select id="entry-category" name="category" autocomplete="off" aria-describedby="category-error">
+                        <option value="Product design">Product design</option>
+                        <option value="Design systems">Design systems</option>
+                        <option value="Consulting">Consulting</option>
+                        <option value="Retainers">Retainers</option>
+                        <option value="Workshops">Workshops</option>
+                      </select>
+                    </div>
+                    <p class="field-error" id="category-error" role="alert" hidden></p>
+                  </div>
+
+                  <div class="field" data-field="date">
+                    <label for="entry-date">Date</label>
+                    <input id="entry-date" name="date" type="date" autocomplete="off" min="2026-01-01" max="2026-12-31" aria-describedby="date-error">
+                    <p class="field-error" id="date-error" role="alert" hidden></p>
+                  </div>
+                </div>
+
+                <button class="btn btn--primary btn--wide" type="submit">Add to Ledger</button>
+                <p class="form-foot">Stored in this browser only. You can remove a line later.</p>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="colophon">
+        <p class="colophon__copy">Ledger runs entirely in this browser. Entries are stored in <code translate="no">localStorage</code> under <code translate="no">ledger.transactions.v1</code>, and nothing is sent to a server.</p>
+        <div class="colophon__actions">
+          <button class="text-btn" type="button" data-action="reset">Reset sample data</button>
+          <button class="text-btn text-btn--danger" type="button" data-action="clear">Clear ledger</button>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-message"></span>
+    <button class="toast__action" id="toast-action" type="button" hidden>Undo</button>
+  </div>
+
+  <dialog class="confirm" id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-desc">
+    <form method="dialog" class="confirm__panel">
+      <h2 id="confirm-title">Clear every entry?</h2>
+      <p id="confirm-desc">This removes every line from this browser. You can bring back the sample ledger later.</p>
+      <div class="confirm__actions">
+        <button class="btn btn--quiet" type="submit" value="cancel" id="confirm-cancel">Keep entries</button>
+        <button class="btn btn--danger" type="submit" value="confirm" id="confirm-action">Clear ledger</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="sr-only" id="live-region" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
